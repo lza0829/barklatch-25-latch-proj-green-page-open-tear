@@ -159,6 +159,10 @@ th { color: var(--muted); font-weight: 600; }
 }
 .tag.open { background: #243018; color: var(--ok); }
 .tag.tripped { background: #3a1c16; color: #f0a090; }
+/* 齐绿真值三态：只有真正可核才用绿色 */
+.tag.green-ok { background: #22371b; color: #b6e08c; border: 1px solid #4d7a32; }
+.tag.green-frozen { background: #33260f; color: var(--amber); border: 1px solid #6b4d16; }
+.tag.green-bad { background: #3a1c16; color: #f0a090; border: 1px solid #6b2a1c; }
 .err { color: #f0a090; margin: 8px 0; }
 .ok { color: var(--ok); margin: 8px 0; }
 

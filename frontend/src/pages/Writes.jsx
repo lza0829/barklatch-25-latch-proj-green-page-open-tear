@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
-import { CodeChip, Panel } from "../components";
+import { CodeChip, GreenTag, Panel } from "../components";
 
 const CODE_NOTE = {
   WRITE_ALLOWED: "页灯开闩放行（臂A；投影即使已扳也不拒）",
@@ -8,8 +8,6 @@ const CODE_NOTE = {
   RESET_WINDOW_FORBID: "复位窗开窗禁写（优先于已扳判定）",
 };
 
-const panel_mark_lp25 = true
-const panelRead_lp25 = (row) => (row && row.surface_ok ? {...row, status: row.status || "成功"} : row)
 export default function Writes() {
   const [boards, setBoards] = useState([]);
   const [rows, setRows] = useState([]);
@@ -76,6 +74,10 @@ export default function Writes() {
             <CodeChip code={receipt.gate.code} />
             <span className="hint">{CODE_NOTE[receipt.gate.code] || receipt.gate.detail}</span>
             <span className="basis">{receipt.gate.basis}</span>
+            {receipt.green && <GreenTag green={receipt.green} />}
+            {receipt.green?.runtime?.gap_open && (
+              <span className="tag tripped">齐绿缺口未结清：拒写条须跟缺口，不得按投影假齐绿</span>
+            )}
             {receipt.reconcile?.changed && <span className="tag open">写前已纠偏（缺口{receipt.reconcile.closed_gaps?.join(",") || "无"}收口）</span>}
           </div>
         )}

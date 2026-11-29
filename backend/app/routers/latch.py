@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from app.db import db, db_immediate
 from app.services.common import now_iso, rows_to_list, emit
 from app.services import latch_authority as auth
+from app.services import green_authority as ga
 from app.services import projection as pj
 from app.services import latch_service, write_service
 from app.services import latchproj_facade
@@ -105,6 +106,7 @@ def manual_latch(body: ManualLatchIn):
             "board": pj.get_page(conn, body.board_id),
             "projection": pj.get_projection(conn, body.board_id),
             "gap": gap,
+            "green": ga.evaluate_board(conn, body.board_id),
         }
 
 @router.post("/闩/扳闩")

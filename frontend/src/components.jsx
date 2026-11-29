@@ -24,6 +24,31 @@ export function GapTag({ status }) {
   return <span className={`tag gap ${status === "待核" ? "tripped" : "open"}`}>{status}</span>;
 }
 
+const GREEN_LABEL = {
+  GREEN_OK: "齐绿·可核",
+  GREEN_GRAY: "灰·未齐",
+  GREEN_RETRACTED: "假齐绿·已退回",
+  GREEN_FROZEN: "齐绿·冻结（缺口水位）",
+};
+
+// 齐绿成功色只按服务端真值显示；绿色只在 green && claim 时成立。
+export function GreenTag({ green }) {
+  const rt = green?.runtime;
+  if (!rt) return <span className="tag dim">-</span>;
+  const cls = rt.green && rt.claim ? "green-ok" : rt.green ? "green-frozen" : "green-bad";
+  return (
+    <span className={`tag ${cls}`} title={rt.detail || rt.basis}>
+      {GREEN_LABEL[rt.code] || rt.code}
+    </span>
+  );
+}
+
+export function WaterLevel({ level }) {
+  if (!level) return <span className="mono hint">-</span>;
+  const clean = level === "跟页";
+  return <span className={`tag ${clean ? "open" : "tripped"}`}>{level}</span>;
+}
+
 export function CodeChip({ code }) {
   const cls =
     code === "WRITE_ALLOWED" || code === "RECOVER_ALLOWED"

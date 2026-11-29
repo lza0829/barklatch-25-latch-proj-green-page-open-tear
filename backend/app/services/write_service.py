@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from app.services.common import emit, now_iso
 from app.services import latch_authority as auth
+from app.services import green_authority as ga
 from app.services import projection as pj
 
 
@@ -56,9 +57,12 @@ def attempt_write(conn, board_id: int, payload: str, reconcile_first: bool = Tru
     else:
         wid = record("写成", "页灯开闩放行（臂A）")
         emit(conn, "业务写", f"板#{board_id} 写成 {gate.code} | {gate.basis}", str(wid))
+    # 写口拒写条：齐绿判定必须跟可核一侧或跟缺口，不得与页灯各说各话。
+    green = ga.evaluate_board(conn, board_id)
     return {
         "allowed": allowed,
         "attempt": dict(conn.execute("SELECT * FROM write_attempts WHERE id=?", (wid,)).fetchone()),
         "gate": gate.as_dict(),
+        "green": green,
         "reconcile": reconcile,
     }

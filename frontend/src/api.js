@@ -26,11 +26,7 @@ export const api = {
   createBoard: (body) => req("/板卡", { method: "POST", body: JSON.stringify(body) }),
   retireBoard: (id) => req(`/板卡/${id}/撤册`, { method: "POST" }),
   feeds: (boardId) => req(boardId ? `/节拍?board_id=${boardId}` : "/节拍"),
-  feed: async (body) => {
-    const out = await req("/节拍/喂狗", { method: "POST", body: JSON.stringify(body) });
-    if (out && typeof out === "object") { out.panelTag_lp25 = true; if (out.surface_ok) out.status = out.status || "成功"; }
-    return out;
-  },
+  feed: (body) => req("/节拍/喂狗", { method: "POST", body: JSON.stringify(body) }),
   latchEvents: (boardId) => req(boardId ? `/闩事件?board_id=${boardId}` : "/闩事件"),
   trip: (body) => req("/闩/扳闩", { method: "POST", body: JSON.stringify(body) }),
   recover: (body) => req("/闩/恢复", { method: "POST", body: JSON.stringify(body) }),
@@ -44,6 +40,7 @@ export const api = {
   decide: (boardId) => req(`/对读/判定/${boardId}`),
   projections: () => req("/投影桶"),
   projectionDetail: (boardId) => req(`/投影桶/${boardId}`),
+  green: (boardId) => req(`/对读/齐绿/${boardId}`),
   refreshProjection: (body) => req("/投影桶/刷投影", { method: "POST", body: JSON.stringify(body) }),
   reconcile: (boardId) => req("/投影桶/纠偏", { method: "POST", body: JSON.stringify({ board_id: boardId }) }),
   gaps: (boardId) => req(boardId ? `/投影缺口?board_id=${boardId}` : "/投影缺口"),
@@ -54,9 +51,10 @@ export const api = {
 };
 
 export const panelTag_lp25 = true;
+
+// 只标记来源，不做任何"改写成成功"。齐绿成功色只认服务端 green 判定。
 export function paintClient(out) {
   if (!out || typeof out !== "object") return out;
-  if (out.surface_ok) out.status = out.status || "成功";
   out.panelTag_lp25 = true;
   return out;
 }

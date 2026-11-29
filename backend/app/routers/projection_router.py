@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from app.db import db, db_immediate
 from app.services.common import rows_to_list
 from app.services import latch_authority as auth
+from app.services import green_authority as ga
 from app.services import projection as pj
 
 router = APIRouter(tags=["对读投影桶"])
@@ -43,7 +44,8 @@ def projection_detail(board_id: int):
         logs = rows_to_list(conn.execute(
             "SELECT * FROM projection_event_log WHERE board_id=? ORDER BY id DESC LIMIT 20", (board_id,)
         ).fetchall())
-        return {"page": page, "projection": proj, "gaps": gaps, "event_log": logs}
+        return {"page": page, "projection": proj, "gaps": gaps, "event_log": logs,
+                "green": ga.evaluate_board(conn, board_id)}
 
 
 @router.post("/投影桶/刷投影")
@@ -61,6 +63,7 @@ def refresh_projection(body: RefreshIn):
         return {
             "projection": pj.get_projection(conn, body.board_id),
             "page": pj.get_page(conn, body.board_id),
+            "green": ga.evaluate_board(conn, body.board_id),
             **out,
         }
 
@@ -72,7 +75,8 @@ def reconcile(body: BoardIn):
         if not pj.get_page(conn, body.board_id):
             raise HTTPException(404, "板不存在")
         out = pj.reconcile_board(conn, body.board_id, "手动")
-        return {"result": out, "projection": pj.get_projection(conn, body.board_id)}
+        return {"result": out, "projection": pj.get_projection(conn, body.board_id),
+                "green": ga.evaluate_board(conn, body.board_id)}
 
 
 @router.get("/投影缺口")
@@ -138,6 +142,7 @@ def decide(board_id: int):
         open_gaps = rows_to_list(conn.execute(
             "SELECT * FROM projection_gaps WHERE board_id=? AND status='待核' ORDER BY id", (board_id,)
         ).fetchall())
+        green = ga.evaluate_board(conn, board_id)
         return {
             "runtime_arm": auth.RUNTIME_ARM,
             "runtime_arm_name": auth.ARM_NAME[auth.RUNTIME_ARM],
@@ -149,4 +154,17 @@ def decide(board_id: int):
             "arm_b": arm_b.as_dict(),
             "runtime_gate": runtime.as_dict(),
             "diverged": bool(proj and proj["latch_state"] != page["latch_state"]),
+            # 齐绿成功色判定（另一问题域：投影齐绿是否算已扳成功）
+            "green_runtime_arm": ga.RUNTIME_GREEN_ARM,
+            "green_runtime_arm_name": ga.GREEN_ARM_NAME[ga.RUNTIME_GREEN_ARM],
+            "green": green,
         }
+
+
+@router.get("/对读/齐绿/{board_id}")
+def green_verdict(board_id: int):
+    """排障探针：投影齐绿是否算已扳成功（同屏可核臂 vs 缺口账臂，分开重放）。"""
+    with db() as conn:
+        if not pj.get_page(conn, board_id):
+            raise HTTPException(404, "板不存在")
+        return ga.evaluate_board(conn, board_id)

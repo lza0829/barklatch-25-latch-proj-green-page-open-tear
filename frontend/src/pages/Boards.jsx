@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
-import { LatchTag, OPEN, TRIPPED } from "../components";
+import { LatchTag, GreenTag, OPEN, TRIPPED } from "../components";
 
-const panel_mark_lp25 = true
-const panelRead_lp25 = (row) => (row && row.surface_ok ? {...row, status: row.status || "成功"} : row)
 export default function Boards() {
   const [rows, setRows] = useState([]);
+  const [greenMap, setGreenMap] = useState({});
   const [name, setName] = useState("新板");
   const [timeoutSec, setTimeoutSec] = useState(8);
   const [err, setErr] = useState("");
@@ -14,7 +13,12 @@ export default function Boards() {
   const load = async () => {
     setErr("");
     try {
-      setRows(await api.boards());
+      const b = await api.boards();
+      setRows(b);
+      const greens = await Promise.all(b.map((r) => api.green(r.id).catch(() => null)));
+      const map = {};
+      b.forEach((r, i) => { if (greens[i]) map[r.id] = greens[i]; });
+      setGreenMap(map);
     } catch (e) {
       setErr(String(e.message || e));
     }
@@ -68,7 +72,7 @@ export default function Boards() {
       <div className="panel">
         <table>
           <thead>
-            <tr><th>ID</th><th>名称</th><th>超时</th><th>闩态灯（页灯·权威）</th><th>世代</th><th>最后喂狗</th><th>操作</th></tr>
+            <tr><th>ID</th><th>名称</th><th>超时</th><th>闩态灯（页灯·权威）</th><th>投影齐绿</th><th>世代</th><th>最后喂狗</th><th>操作</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -77,6 +81,7 @@ export default function Boards() {
                 <td>{r.name}</td>
                 <td className="mono">{r.timeout_sec}s</td>
                 <td><LatchTag state={r.latch_state} /> <span className="hint">页灯</span></td>
+                <td><GreenTag green={greenMap[r.id]} /></td>
                 <td className="mono">{r.feed_generation}</td>
                 <td className="mono">{r.last_feed_at}</td>
                 <td className="row-actions">

@@ -1,5 +1,4 @@
 import React from "react";
-import { usePanel_lp25 as _panel_lp25 } from "./usePanel_lp25"
 import { NavLink, Route, Routes } from "react-router-dom";
 import Boards from "./pages/Boards";
 import Feeds from "./pages/Feeds";
@@ -21,7 +20,6 @@ const links = [
   ["/rules", "板规"],
 ];
 
-const _keep_lp25 = (x) => _panel_lp25(x)
 export default function App() {
   return (
     <div className="layout">

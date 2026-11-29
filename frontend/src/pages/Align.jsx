@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
-import { ArmBadge, LatchTag, GapTag, CodeChip, Panel, OPEN, TRIPPED } from "../components";
+import { ArmBadge, LatchTag, GapTag, CodeChip, GreenTag, WaterLevel, Panel, OPEN, TRIPPED } from "../components";
 
-const panel_mark_lp25 = true
-const panelRead_lp25 = (row) => (row && row.surface_ok ? {...row, status: row.status || "成功"} : row)
 export default function Align() {
   const [data, setData] = useState(null);
   const [decision, setDecision] = useState(null);
@@ -79,25 +77,33 @@ export default function Align() {
       </Panel>
 
       {data && (
-        <Panel title={`板卡页灯 × 投影桶 · 分歧 ${data.分歧清单?.length || 0} 处`}>
+        <Panel title={`板卡页灯 × 投影桶 × 齐绿 · 待核缺口 ${data.counts?.缺口 ?? 0} 处`}>
+          <div className="side-read">
+            齐绿臂（固定）：{data.齐绿臂} · {data.齐绿臂名}
+            <span className="hint">色块只认服务端同屏证据；页灯开闩时投影齐绿一律退回，不设长期假绿。</span>
+          </div>
           <table>
             <thead>
               <tr>
-                <th>板</th><th>页灯（权威）</th><th>投影桶</th><th>脏位</th>
-                <th>版本</th><th>状态</th><th>探针</th>
+                <th>板</th><th>页灯（权威）</th><th>投影桶</th><th>投影水位</th><th>齐绿判定</th>
+                <th>脏位</th><th>版本</th><th>探针</th>
               </tr>
             </thead>
             <tbody>
               {data.投影桶?.map((p) => {
-                const diverged = p.latch_state !== p.page_latch_state;
+                const green = data.齐绿判定?.[`#${p.board_id}`];
+                const rt = green?.runtime;
+                const level = rt?.evidence?.water_level;
+                const diverged = level && level !== "跟页";
                 return (
                   <tr key={p.board_id} className={diverged ? "row-diverged" : ""}>
                     <td className="mono">#{p.board_id}</td>
                     <td><LatchTag state={p.page_latch_state} /></td>
-                    <td><LatchTag state={p.latch_state} muted={diverged} /></td>
+                    <td><LatchTag state={p.latch_state} muted={Boolean(diverged)} /></td>
+                    <td><WaterLevel level={level} /></td>
+                    <td><GreenTag green={green} /></td>
                     <td className="mono">{p.dirty ? "脏" : "净"}</td>
                     <td className="mono">v{p.version}</td>
-                    <td>{diverged ? <span className="tag tripped">分歧·待核</span> : <span className="tag open">一致</span>}</td>
                     <td><button className="ghost" onClick={() => selectBoard(p.board_id)}>闩态列探针</button></td>
                   </tr>
                 );
@@ -152,6 +158,34 @@ export default function Align() {
             运行时闸口结论：<CodeChip code={decision.runtime_gate.code} />
             {decision.diverged && <span className="tag tripped" style={{ marginLeft: 8 }}>当前分歧中</span>}
             {decision.window_forbid && <span className="tag tripped" style={{ marginLeft: 8 }}>复位窗禁写中</span>}
+            <span style={{ marginLeft: 8 }}>齐绿：</span>
+            <GreenTag green={decision.green} />
+          </div>
+        </Panel>
+      )}
+
+      {decision?.green && (
+        <Panel title={`#${boardId} 投影齐绿是否算已扳成功 · 两臂分开重放（运行时只采用齐绿臂A）`}>
+          <div className="arm-grid">
+            <div className="arm-card runtime">
+              <div className="arm-title">齐绿臂A · 运行时（页灯∪水位∪回执∪旁读同屏可核）</div>
+              <GreenTag green={{ runtime: decision.green.arm_a }} />
+              <CodeChip code={decision.green.arm_a.code} />
+              <p className="basis">{decision.green.arm_a.basis}</p>
+              <p className="hint">{decision.green.arm_a.detail}</p>
+            </div>
+            <div className="arm-card contrast">
+              <div className="arm-title">齐绿臂B · 对照（以闩对齐缺口账为准）</div>
+              <GreenTag green={{ runtime: decision.green.arm_b }} />
+              <CodeChip code={decision.green.arm_b.code} />
+              <p className="basis">{decision.green.arm_b.basis}</p>
+              <p className="hint">{decision.green.arm_b.detail}</p>
+            </div>
+          </div>
+          <div className="verdict-line">
+            {decision.green.diverged
+              ? <span className="tag tripped">两臂结论相反：同一「投影齐绿、页开闩」场景，同屏可核臂退回、缺口账臂冻结</span>
+              : <span className="tag open">两臂一致</span>}
           </div>
         </Panel>
       )}
@@ -172,6 +206,19 @@ export default function Align() {
             <button className="ghost" onClick={load}>刷新</button>
           </div>
           <pre className="mono detail-pre">{JSON.stringify(detail.projection, null, 2)}</pre>
+          {detail.green && (
+            <div className="receipt">
+              <span className="hint">齐绿证据同屏：</span>
+              <GreenTag green={detail.green} />
+              <LatchTag state={detail.green.evidence.page_latch} />
+              <WaterLevel level={detail.green.evidence.water_level} />
+              <span className="basis">
+                写口回执={detail.green.evidence.last_write_code || "无"} ·
+                开窗={detail.green.evidence.window_forbid ? "禁写" : "无"} ·
+                缺口={detail.green.evidence.open_gaps?.join(",") || "无"}
+              </span>
+            </div>
+          )}
           <table>
             <thead><tr><th>事件</th><th>从</th><th>到</th><th>缺口</th><th>时间</th><th>详情</th></tr></thead>
             <tbody>

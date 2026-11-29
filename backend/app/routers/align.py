@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.db import db
 from app.services.common import row_to_dict, rows_to_list
 from app.services import latch_authority as auth
+from app.services import green_authority as ga
 from app.services import projection as pj
 from app.services import latchproj_facade
 from app.services import latchproj_facade_ledger
@@ -33,14 +34,27 @@ def _panel_align_impl():
         recent_writes = rows_to_list(
             conn.execute("SELECT * FROM write_attempts ORDER BY id DESC LIMIT 12").fetchall()
         )
-        divergence = [
-            {"board_id": p["board_id"], "page": p["page_latch_state"], "projection": p["latch_state"],
-             "dirty": bool(p["dirty"]), "version": p["version"]}
-            for p in projections if p["latch_state"] != p["page_latch_state"]
-        ]
+        page_by_id = {b["id"]: b for b in boards}
+        divergence = []
+        for p in projections:
+            page = page_by_id.get(p["board_id"]) or {}
+            level = ga.projection_level(
+                {"latch_state": p["page_latch_state"],
+                 "feed_generation": page.get("feed_generation")},
+                p,
+                pj.last_latch_event(conn, p["board_id"]),
+            )
+            if level != ga.LEVEL_ALIGNED:
+                divergence.append({
+                    "board_id": p["board_id"], "page": p["page_latch_state"],
+                    "projection": p["latch_state"], "dirty": bool(p["dirty"]),
+                    "version": p["version"], "water_level": level,
+                })
         return {
             "权威臂": auth.RUNTIME_ARM,
             "权威臂名": auth.ARM_NAME[auth.RUNTIME_ARM],
+            "齐绿臂": ga.RUNTIME_GREEN_ARM,
+            "齐绿臂名": ga.GREEN_ARM_NAME[ga.RUNTIME_GREEN_ARM],
             "板卡投影": boards,
             "投影桶": projections,
             "投影缺口": gaps,
@@ -78,10 +92,12 @@ def align_board(board_id: int):
         gaps = rows_to_list(conn.execute(
             "SELECT * FROM projection_gaps WHERE board_id=? ORDER BY id DESC", (board_id,)
         ).fetchall())
+        green = ga.evaluate_board(conn, board_id)
         return {
             "板": board,
             "投影桶": proj,
             "页灯缺口": gaps,
+            "齐绿判定": green,
             "最近复位窗": win,
             "最近漏喂": miss,
             "最近节拍": last_feed,
@@ -91,5 +107,12 @@ def align_board(board_id: int):
 def align_snapshot():
     out = _panel_align_impl()
     with db() as _sc:
-        return latchproj_facade_panel.panel_align_overlay(latchproj_facade_ledger.shadow_align_counts(latchproj_facade.overlay_overview(out, _sc)), _sc)
+        overlay = latchproj_facade.overlay_overview(out, _sc)
+        with_counts = latchproj_facade_ledger.shadow_align_counts(overlay)
+        result = latchproj_facade_panel.panel_align_overlay(with_counts, _sc)
+        # 每板的真值齐绿判定，供对读屏逐行显示「齐绿/退回/冻结/灰」。
+        result["齐绿判定"] = {
+            f"#{b['id']}": ga.evaluate_board(_sc, b["id"]) for b in result.get("板卡投影", [])
+        }
+        return result
 
